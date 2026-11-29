@@ -15,6 +15,11 @@ from fastapi.responses import JSONResponse, Response
 from neatsprint_lib.auth import Principal, get_principal, require_permission
 from neatsprint_lib.db import get_tenant_session
 from neatsprint_lib.errors import ApiError
+from neatsprint_lib.idempotency import (
+    fingerprint_payload,
+    remember_response,
+    replay_if_seen,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -625,7 +630,12 @@ async def create_export(
     principal: ExportPerm,
     request: Request,
     session: SessionDep,
-) -> JSONResponse:
+) -> Response:
+    replay = await replay_if_seen(
+        request, principal, fingerprint=fingerprint_payload(payload)
+    )
+    if replay is not None:
+        return replay
     if payload.from_date > payload.to_date:
         raise ApiError(422, "validation_failed", "The start date must precede the end date.")
     job = ReportExport(
@@ -646,7 +656,11 @@ async def create_export(
     )
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
-    return JSONResponse(envelope(request, _export_payload(job)), status_code=202)
+    response = JSONResponse(
+        envelope(request, _export_payload(job)), status_code=202
+    )
+    await remember_response(request, response)
+    return response
 
 
 @router.get("/exports", summary="List my exports")

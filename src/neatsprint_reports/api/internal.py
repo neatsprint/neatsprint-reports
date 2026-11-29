@@ -145,8 +145,9 @@ async def backfill(
                 )
             )
     await session.commit()
-    cache.invalidate_tenant(str(body.tenant_id))
+    await cache.invalidate_tenant(str(body.tenant_id))
     next_offset = body.offset + len(rows) if len(rows) == body.limit else None
     return JSONResponse(
         {"data": {"processed": len(rows), "next_offset": next_offset}}
     )
+

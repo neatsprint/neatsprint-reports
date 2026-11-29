@@ -222,7 +222,7 @@ async def handle_event(session: AsyncSession, fields: dict[str, Any]) -> bool:
         )
     )
     await session.commit()
-    cache.invalidate_tenant(str(tenant_id))
+    await cache.invalidate_tenant(str(tenant_id))
     return True
 
 
@@ -276,3 +276,4 @@ async def run_consumer(
                     await redis.xack(stream, group, message_id)
     finally:
         await redis.aclose()
+

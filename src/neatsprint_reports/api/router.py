@@ -112,7 +112,7 @@ async def time_report(
         project_id=project_id,
         user_id=user_id,
     )
-    cached = cache.get(key)
+    cached = await cache.get(key)
     if cached is not None:
         return JSONResponse(envelope(request, cached, cached=True))
 
@@ -156,7 +156,7 @@ async def time_report(
         "total_seconds": total_seconds,
         "rows": result_rows,
     }
-    cache.put(key, payload)
+    await cache.put(key, payload)
     return JSONResponse(envelope(request, payload))
 
 
@@ -170,6 +170,17 @@ async def completion_report(
     project_id: UUID | None = Query(default=None),
 ) -> JSONResponse:
     start, end = _range(from_date, to_date)
+    key = _cache_key(
+        principal.tenant_id,
+        "completion",
+        start=start.date().isoformat(),
+        end=end.date().isoformat(),
+        project=project_id,
+    )
+    cached = await cache.get(key)
+    if cached is not None:
+        return JSONResponse(envelope(request, cached, cached=True))
+
     created_query = (
         select(func.date(ReportItemFact.created_at).label("day"), func.count())
         .where(
@@ -197,25 +208,22 @@ async def completion_report(
     created = {day.isoformat(): int(count) for day, count in created_rows}
     completed = {day.isoformat(): int(count) for day, count in completed_rows}
     days = sorted(set(created) | set(completed))
-    return JSONResponse(
-        envelope(
-            request,
+    payload = {
+        "from": start.date().isoformat(),
+        "to": (end - timedelta(days=1)).date().isoformat(),
+        "created": sum(created.values()),
+        "completed": sum(completed.values()),
+        "days": [
             {
-                "from": start.date().isoformat(),
-                "to": (end - timedelta(days=1)).date().isoformat(),
-                "created": sum(created.values()),
-                "completed": sum(completed.values()),
-                "days": [
-                    {
-                        "date": day,
-                        "created": created.get(day, 0),
-                        "completed": completed.get(day, 0),
-                    }
-                    for day in days
-                ],
-            },
-        )
-    )
+                "date": day,
+                "created": created.get(day, 0),
+                "completed": completed.get(day, 0),
+            }
+            for day in days
+        ],
+    }
+    await cache.put(key, payload)
+    return JSONResponse(envelope(request, payload))
 
 
 @router.get("/velocity", summary="Velocity for the last sprints")
@@ -226,6 +234,11 @@ async def velocity_report(
     project_id: UUID = Query(...),
     limit: int = Query(default=6, ge=1, le=20),
 ) -> JSONResponse:
+    key = _cache_key(principal.tenant_id, "velocity", project=project_id, limit=limit)
+    cached = await cache.get(key)
+    if cached is not None:
+        return JSONResponse(envelope(request, cached, cached=True))
+
     rows = (
         await session.execute(
             select(
@@ -284,8 +297,9 @@ async def velocity_report(
                 ),
             }
         )
-    return JSONResponse(envelope(request, {"project_id": str(project_id), "sprints": series}))
-
+    payload = {"project_id": str(project_id), "sprints": series}
+    await cache.put(key, payload)
+    return JSONResponse(envelope(request, payload))
 
 @router.get("/burndown", summary="Burndown for a sprint")
 async def burndown_report(
@@ -294,6 +308,11 @@ async def burndown_report(
     session: SessionDep,
     sprint_id: UUID = Query(...),
 ) -> JSONResponse:
+    key = _cache_key(principal.tenant_id, "burndown", sprint=sprint_id)
+    cached = await cache.get(key)
+    if cached is not None:
+        return JSONResponse(envelope(request, cached, cached=True))
+
     snapshot = await session.get(ReportSprintFact, sprint_id)
     if snapshot is not None and snapshot.tenant_id != principal.tenant_id:
         raise ApiError(404, "not_found", "Sprint not found.")
@@ -346,16 +365,13 @@ async def burndown_report(
         remaining -= done_by_day.get(day, 0)
         series.append({"date": day.isoformat(), "remaining": max(0.0, remaining)})
         day += timedelta(days=1)
-    return JSONResponse(
-        envelope(
-            request,
-            {
-                "sprint_id": str(sprint_id),
-                "total_points": total,
-                "series": series,
-            },
-        )
-    )
+    payload = {
+        "sprint_id": str(sprint_id),
+        "total_points": total,
+        "series": series,
+    }
+    await cache.put(key, payload)
+    return JSONResponse(envelope(request, payload))
 
 
 @router.get("/monitoring", summary="Monitoring summary")
@@ -368,6 +384,17 @@ async def monitoring_report(
     aggregate: bool = Query(default=True),
 ) -> JSONResponse:
     start, end = _range(from_date, to_date)
+    key = _cache_key(
+        principal.tenant_id,
+        "monitoring",
+        start=start.date().isoformat(),
+        end=end.date().isoformat(),
+        aggregate=aggregate,
+    )
+    cached = await cache.get(key)
+    if cached is not None:
+        return JSONResponse(envelope(request, cached, cached=True))
+
     capture_rows = (
         await session.execute(
             select(
@@ -466,6 +493,7 @@ async def monitoring_report(
         ]
     else:
         payload["users"] = []
+    await cache.put(key, payload)
     return JSONResponse(envelope(request, payload))
 
 
@@ -687,3 +715,4 @@ async def projection_status(
             },
         )
     )
+

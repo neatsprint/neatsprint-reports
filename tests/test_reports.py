@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, date, datetime
 from uuid import uuid4
@@ -111,16 +112,34 @@ async def test_item_deleted_event_removes_projection() -> None:
     assert item_session.deleted == [fact]
 
 
-def test_cache_is_tenant_scoped() -> None:
-    cache.clear()
-    cache.put("tenant-a:time:x=1", {"ok": True})
-    cache.put("tenant-b:time:x=1", {"ok": False})
+async def test_cache_is_tenant_scoped() -> None:
+    await cache.clear()
+    await cache.put("tenant-a:time:x=1", {"ok": True})
+    await cache.put("tenant-b:time:x=1", {"ok": False})
 
-    assert cache.get("tenant-a:time:x=1") == {"ok": True}
-    cache.invalidate_tenant("tenant-a")
-    assert cache.get("tenant-a:time:x=1") is None
-    assert cache.get("tenant-b:time:x=1") == {"ok": False}
-    cache.clear()
+    assert await cache.get("tenant-a:time:x=1") == {"ok": True}
+    await cache.invalidate_tenant("tenant-a")
+    assert await cache.get("tenant-a:time:x=1") is None
+    assert await cache.get("tenant-b:time:x=1") == {"ok": False}
+    await cache.clear()
+
+
+async def test_cache_single_flight_computes_once() -> None:
+    await cache.clear()
+    calls = 0
+
+    async def factory() -> dict[str, int]:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return {"v": 1}
+
+    results = await asyncio.gather(
+        *[cache.get_or_compute("tenant-a:completion:x=1", factory) for _ in range(5)]
+    )
+    assert calls == 1
+    assert all(value == {"v": 1} for value, _ in results)
+    await cache.clear()
 
 
 def test_range_defaults_and_validation() -> None:

@@ -52,3 +52,17 @@ def presign(settings: Settings, key: str) -> str:
         )
     except (BotoCoreError, ClientError) as exc:
         raise RuntimeError("could not sign export") from exc
+
+def purge_prefix(settings: Settings, prefix: str) -> int:
+    """Delete every stored export under one tenant prefix."""
+    client = _client(settings)
+    removed = 0
+    paginator = client.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=settings.s3_bucket, Prefix=prefix):
+        keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+        if keys:
+            client.delete_objects(
+                Bucket=settings.s3_bucket, Delete={"Objects": keys, "Quiet": True}
+            )
+            removed += len(keys)
+    return removed

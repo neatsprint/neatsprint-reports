@@ -54,7 +54,7 @@ _TOKEN_DIRECTIVES: tuple[tuple[str, str], ...] = (
 )
 
 PAGE_MARGIN = 24
-COLUMN_WIDTHS = [80, 86, 74, 203, 42, 50]
+COLUMN_WIDTHS = [78, 84, 70, 196, 49, 50]
 
 
 def to_strftime(pattern: str) -> str:
@@ -230,14 +230,14 @@ async def _display_context(
 def _time_rows(
     facts: list[ReportTimeFact], display: Display
 ) -> tuple[list[str], list[list[str]]]:
-    header = ["Started", "User", "Project", "Task", "Minutes", "Source"]
+    header = ["Started", "User", "Project", "Task", "Effective min", "Source"]
     rows = [
         [
             format_timestamp(fact.started_at, display.date_format, display.timezone),
             display.user(fact.user_id),
             display.project(fact.project_id),
             display.item(fact.item_id),
-            str(booked_minutes(fact.duration_seconds)),
+            str(booked_minutes(fact.effective_seconds)),
             fact.source.title(),
         ]
         for fact in facts
@@ -379,9 +379,11 @@ async def generate_export(
                     item_ids={fact.item_id for fact in time_facts if fact.item_id is not None},
                 )
                 header, rows = _time_rows(time_facts, display)
-                total = sum(booked_minutes(fact.duration_seconds) for fact in time_facts)
+                total = sum(booked_minutes(fact.effective_seconds) for fact in time_facts)
                 title = "Time report"
-                subtitle = f"{_period(job)} | {len(rows)} entries | {total} minutes"
+                subtitle = (
+                    f"{_period(job)} | {len(rows)} entries | {total} minutes effective"
+                )
             else:
                 monitor_facts = list(
                     (

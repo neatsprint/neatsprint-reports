@@ -73,8 +73,24 @@ async def test_time_event_projects_fact_and_marks_processed() -> None:
     assert len(session.merged) == 1
     assert isinstance(session.merged[0], ReportTimeFact)
     assert session.merged[0].duration_seconds == 1800
+    assert session.merged[0].effective_seconds == 1800
     assert any(isinstance(item, ReportProcessedEvent) for item in session.added)
     assert session.committed is True
+
+
+async def test_time_event_projects_only_approved_idle_as_effective() -> None:
+    session = _FakeSession()
+    event = _event()
+    payload = json.loads(str(event["data"]))
+    payload["effective_seconds"] = 900
+    event["data"] = json.dumps(payload)
+
+    await handle_event(session, event)
+
+    fact = session.merged[0]
+    assert isinstance(fact, ReportTimeFact)
+    assert fact.duration_seconds == 1800
+    assert fact.effective_seconds == 900
 
 
 async def test_duplicate_event_is_ignored() -> None:

@@ -129,7 +129,11 @@ async def time_report(
     else:
         bucket = ReportTimeFact.user_id
     query = (
-        select(bucket.label("bucket"), func.sum(ReportTimeFact.duration_seconds))
+        select(
+            bucket.label("bucket"),
+            func.sum(ReportTimeFact.effective_seconds),
+            func.sum(ReportTimeFact.duration_seconds),
+        )
         .where(
             ReportTimeFact.tenant_id == principal.tenant_id,
             ReportTimeFact.started_at >= start,
@@ -145,20 +149,29 @@ async def time_report(
     rows = (await session.execute(query)).all()
     result_rows: list[dict[str, object]] = []
     total_seconds = 0
-    for value, seconds in rows:
+    tracked_seconds = 0
+    for value, effective, tracked in rows:
         if group_by == "day":
             key = value.isoformat()
         elif group_by == "project":
             key = str(value) if value else "unassigned"
         else:
             key = str(value)
-        total_seconds += int(seconds or 0)
-        result_rows.append({"key": key, "seconds": int(seconds or 0)})
+        total_seconds += int(effective or 0)
+        tracked_seconds += int(tracked or 0)
+        result_rows.append(
+            {
+                "key": key,
+                "seconds": int(effective or 0),
+                "tracked_seconds": int(tracked or 0),
+            }
+        )
     payload = {
         "from": start.date().isoformat(),
         "to": (end - timedelta(days=1)).date().isoformat(),
         "group_by": group_by,
         "total_seconds": total_seconds,
+        "tracked_seconds": tracked_seconds,
         "rows": result_rows,
     }
     await cache.put(key, payload)
@@ -580,7 +593,16 @@ async def export_report(
             ).scalars()
         )
         writer.writerow(
-            ["entry_id", "user_id", "project_id", "item_id", "started_at", "seconds", "source"]
+            [
+                "entry_id",
+                "user_id",
+                "project_id",
+                "item_id",
+                "started_at",
+                "seconds",
+                "effective_seconds",
+                "source",
+            ]
         )
         for time_row in time_rows:
             writer.writerow(
@@ -591,6 +613,7 @@ async def export_report(
                     time_row.item_id or "",
                     time_row.started_at.isoformat(),
                     time_row.duration_seconds,
+                    time_row.effective_seconds,
                     time_row.source,
                 ]
             )

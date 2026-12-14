@@ -67,6 +67,8 @@ async def handle_event(session: AsyncSession, fields: dict[str, Any]) -> bool:
         entry_id = _uuid(payload.get("entry_id"))
         user_id = _uuid(payload.get("user_id")) or _uuid(fields.get("actor_id"))
         if entry_id and user_id:
+            duration = int(payload.get("duration_seconds") or 0)
+            effective = payload.get("effective_seconds")
             await session.merge(
                 ReportTimeFact(
                     entry_id=entry_id,
@@ -75,7 +77,8 @@ async def handle_event(session: AsyncSession, fields: dict[str, Any]) -> bool:
                     project_id=_uuid(payload.get("project_id")),
                     item_id=_uuid(payload.get("item_id")),
                     started_at=_when(payload.get("started_at") or occurred),
-                    duration_seconds=int(payload.get("duration_seconds") or 0),
+                    duration_seconds=duration,
+                    effective_seconds=duration if effective is None else int(effective),
                     source=str(payload.get("source") or "TIMER"),
                     updated_at=occurred,
                 )

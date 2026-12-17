@@ -39,6 +39,8 @@ def test_time_rows_show_names_and_minutes() -> None:
         duration_seconds=5400,
         effective_seconds=3600,
         source="TIMER",
+        verification_state="VERIFIED",
+        verification_reasons=[],
     )
     display = export.Display(
         users={str(user_id): "Laksiri Fernando"},
@@ -48,7 +50,15 @@ def test_time_rows_show_names_and_minutes() -> None:
 
     header, rows = export._time_rows([fact], display)
 
-    assert header == ["Started", "User", "Project", "Task", "Effective min", "Source"]
+    assert header == [
+        "Started",
+        "User",
+        "Project",
+        "Task",
+        "Effective min",
+        "Source",
+        "Verification",
+    ]
     assert rows[0] == [
         "2026-12-01 09:30",
         "Laksiri Fernando",
@@ -56,6 +66,7 @@ def test_time_rows_show_names_and_minutes() -> None:
         "PLANX-1 Finalize system scope",
         "60",
         "Timer",
+        "Verified",
     ]
     assert str(user_id) not in rows[0]
     assert str(project_id) not in rows[0]
@@ -71,6 +82,8 @@ def test_time_rows_fall_back_without_ids() -> None:
         duration_seconds=60,
         effective_seconds=60,
         source="MANUAL",
+        verification_state="UNVERIFIED",
+        verification_reasons=["MANUAL"],
     )
 
     _, rows = export._time_rows([fact], export.Display())
@@ -79,12 +92,29 @@ def test_time_rows_fall_back_without_ids() -> None:
     assert rows[0][2] == export.NO_PROJECT
     assert rows[0][3] == export.NO_TASK
     assert rows[0][5] == "Manual"
+    assert rows[0][6] == "Unverified (MANUAL)"
 
 
 def test_pdf_escapes_markup_and_produces_a_document() -> None:
-    header = ["Started", "User", "Project", "Task", "Effective min", "Source"]
+    header = [
+        "Started",
+        "User",
+        "Project",
+        "Task",
+        "Effective min",
+        "Source",
+        "Verification",
+    ]
     rows = [
-        ["2026-12-01 09:30", "A & B <Team>", "PlanX", "PLANX-1 A < B & C", "90", "Timer"]
+        [
+            "2026-12-01 09:30",
+            "A & B <Team>",
+            "PlanX",
+            "PLANX-1 A < B & C",
+            "90",
+            "Timer",
+            "Verified",
+        ]
     ]
 
     body = export._pdf("Time report", "Period 2026-12-01 to 2026-12-01", header, rows)

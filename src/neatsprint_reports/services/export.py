@@ -227,10 +227,19 @@ async def _display_context(
     return display
 
 
+def _verification_label(fact: ReportTimeFact) -> str:
+    state = str(getattr(fact, "verification_state", "UNVERIFIED") or "UNVERIFIED")
+    reasons = list(getattr(fact, "verification_reasons", []) or [])
+    if state == "VERIFIED":
+        return "Verified"
+    label = state.title()
+    return f"{label} ({', '.join(reasons)})" if reasons else label
+
+
 def _time_rows(
     facts: list[ReportTimeFact], display: Display
 ) -> tuple[list[str], list[list[str]]]:
-    header = ["Started", "User", "Project", "Task", "Effective min", "Source"]
+    header = ["Started", "User", "Project", "Task", "Effective min", "Source", "Verification"]
     rows = [
         [
             format_timestamp(fact.started_at, display.date_format, display.timezone),
@@ -239,6 +248,7 @@ def _time_rows(
             display.item(fact.item_id),
             str(booked_minutes(fact.effective_seconds)),
             fact.source.title(),
+            _verification_label(fact),
         ]
         for fact in facts
     ]

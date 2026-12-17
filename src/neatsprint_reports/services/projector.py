@@ -69,6 +69,12 @@ async def handle_event(session: AsyncSession, fields: dict[str, Any]) -> bool:
         if entry_id and user_id:
             duration = int(payload.get("duration_seconds") or 0)
             effective = payload.get("effective_seconds")
+            raw_reasons = payload.get("verification_reasons")
+            reasons = (
+                [str(reason) for reason in raw_reasons]
+                if isinstance(raw_reasons, list)
+                else ["LEGACY"]
+            )
             await session.merge(
                 ReportTimeFact(
                     entry_id=entry_id,
@@ -80,6 +86,10 @@ async def handle_event(session: AsyncSession, fields: dict[str, Any]) -> bool:
                     duration_seconds=duration,
                     effective_seconds=duration if effective is None else int(effective),
                     source=str(payload.get("source") or "TIMER"),
+                    verification_state=str(
+                        payload.get("verification_state") or "UNVERIFIED"
+                    ),
+                    verification_reasons=reasons,
                     updated_at=occurred,
                 )
             )

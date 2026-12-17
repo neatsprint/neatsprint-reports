@@ -127,6 +127,8 @@ async def backfill(
                     started_at=_when(row["started_at"]),
                     duration_seconds=int(row["duration_seconds"]),
                     source=str(row.get("source") or "TIMER"),
+                    verification_state=str(row.get("verification_state") or "UNVERIFIED"),
+                    verification_reasons=list(row.get("verification_reasons") or ["LEGACY"]),
                     updated_at=datetime.now(tz=UTC),
                 )
             )

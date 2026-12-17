@@ -9,6 +9,7 @@ from neatsprint_lib.db import Base, TenantMixin, TimestampMixin
 from neatsprint_lib.events import OutboxEvent as OutboxEvent  # noqa: F401 - register table
 from neatsprint_lib.ids import new_id
 from sqlalchemy import DateTime, Index, Integer, Numeric, String, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,6 +32,12 @@ class ReportTimeFact(Base, TenantMixin):
         Integer, nullable=False, server_default=text("0")
     )
     source: Mapped[str] = mapped_column(String(16), nullable=False)
+    verification_state: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="UNVERIFIED", server_default="UNVERIFIED"
+    )
+    verification_reasons: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

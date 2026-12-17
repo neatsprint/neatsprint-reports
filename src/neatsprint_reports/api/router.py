@@ -128,11 +128,34 @@ async def time_report(
         bucket = ReportTimeFact.project_id
     else:
         bucket = ReportTimeFact.user_id
+    verified_expr = func.coalesce(
+        func.sum(
+            case(
+                (ReportTimeFact.verification_state == "VERIFIED", ReportTimeFact.effective_seconds),
+                else_=0,
+            )
+        ),
+        0,
+    )
+    unverified_expr = func.coalesce(
+        func.sum(
+            case(
+                (
+                    ReportTimeFact.verification_state != "VERIFIED",
+                    ReportTimeFact.effective_seconds,
+                ),
+                else_=0,
+            )
+        ),
+        0,
+    )
     query = (
         select(
             bucket.label("bucket"),
             func.sum(ReportTimeFact.effective_seconds),
             func.sum(ReportTimeFact.duration_seconds),
+            verified_expr,
+            unverified_expr,
         )
         .where(
             ReportTimeFact.tenant_id == principal.tenant_id,
@@ -150,7 +173,9 @@ async def time_report(
     result_rows: list[dict[str, object]] = []
     total_seconds = 0
     tracked_seconds = 0
-    for value, effective, tracked in rows:
+    verified_seconds = 0
+    unverified_seconds = 0
+    for value, effective, tracked, verified, unverified in rows:
         if group_by == "day":
             key = value.isoformat()
         elif group_by == "project":
@@ -159,11 +184,15 @@ async def time_report(
             key = str(value)
         total_seconds += int(effective or 0)
         tracked_seconds += int(tracked or 0)
+        verified_seconds += int(verified or 0)
+        unverified_seconds += int(unverified or 0)
         result_rows.append(
             {
                 "key": key,
                 "seconds": int(effective or 0),
                 "tracked_seconds": int(tracked or 0),
+                "verified_seconds": int(verified or 0),
+                "unverified_seconds": int(unverified or 0),
             }
         )
     payload = {
@@ -172,6 +201,8 @@ async def time_report(
         "group_by": group_by,
         "total_seconds": total_seconds,
         "tracked_seconds": tracked_seconds,
+        "verified_seconds": verified_seconds,
+        "unverified_seconds": unverified_seconds,
         "rows": result_rows,
     }
     await cache.put(key, payload)
@@ -602,6 +633,8 @@ async def export_report(
                 "seconds",
                 "effective_seconds",
                 "source",
+                "verification_state",
+                "verification_reasons",
             ]
         )
         for time_row in time_rows:
@@ -615,6 +648,8 @@ async def export_report(
                     time_row.duration_seconds,
                     time_row.effective_seconds,
                     time_row.source,
+                    time_row.verification_state,
+                    ";".join(time_row.verification_reasons or []),
                 ]
             )
     else:

@@ -93,6 +93,29 @@ async def test_time_event_projects_only_approved_idle_as_effective() -> None:
     assert fact.effective_seconds == 900
 
 
+async def test_time_event_projects_verification_and_legacy_defaults() -> None:
+    session = _FakeSession()
+    event = _event()
+    payload = json.loads(str(event["data"]))
+    payload["verification_state"] = "VERIFIED"
+    payload["verification_reasons"] = []
+    event["data"] = json.dumps(payload)
+
+    await handle_event(session, event)
+
+    fact = session.merged[0]
+    assert isinstance(fact, ReportTimeFact)
+    assert fact.verification_state == "VERIFIED"
+    assert fact.verification_reasons == []
+
+    legacy_session = _FakeSession()
+    await handle_event(legacy_session, _event())
+    legacy_fact = legacy_session.merged[0]
+    assert isinstance(legacy_fact, ReportTimeFact)
+    assert legacy_fact.verification_state == "UNVERIFIED"
+    assert legacy_fact.verification_reasons == ["LEGACY"]
+
+
 async def test_duplicate_event_is_ignored() -> None:
     session = _FakeSession(processed=object())
 

@@ -739,6 +739,23 @@ async def list_exports(
     return JSONResponse(envelope(request, [_export_payload(row) for row in rows]))
 
 
+@router.get("/exports/{export_id}", summary="Read one export job")
+async def read_export(
+    export_id: UUID,
+    principal: ExportPerm,
+    request: Request,
+    session: SessionDep,
+) -> JSONResponse:
+    job = await session.get(ReportExport, export_id)
+    if (
+        job is None
+        or job.tenant_id != principal.tenant_id
+        or job.user_id != principal.user_id
+    ):
+        raise ApiError(404, "not_found", "Export not found.")
+    return JSONResponse(envelope(request, _export_payload(job)))
+
+
 @router.get("/exports/{export_id}/download", summary="Download a completed export")
 async def download_export(
     export_id: UUID,
